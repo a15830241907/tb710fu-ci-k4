@@ -2480,6 +2480,13 @@ static volatile uint32_t gSleepPanelOff = 0u;
 
 extern "C" void tb710fu_gop_sleep_suspend(void)
 {
+    uint32_t enableSleep = 1u;
+    PE_parse_boot_argn("tb710fu-sleep-scanout", &enableSleep, sizeof(enableSleep));
+    if (enableSleep == 0u) {
+        snprintf(gSleepSuspendReport, sizeof(gSleepSuspendReport),
+                 "suspend disabled by tb710fu-sleep-scanout=0");
+        return;
+    }
     IOLock *lock = tb710fuPanelLock();
     if (!lock) return;
     IOLockLock(lock);

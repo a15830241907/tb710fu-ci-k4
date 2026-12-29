@@ -1459,6 +1459,13 @@ extern "C" int tb710fu_power_mode(void) {
 }
 
 extern "C" void tb710fu_cpu_sleep_prepare(void) {
+    uint32_t enableCpuSleep = 1u;
+    PE_parse_boot_argn("tb710fu-sleep-cpu", &enableCpuSleep, sizeof(enableCpuSleep));
+    if (enableCpuSleep == 0u) {
+        snprintf(gSleepCpuReport, sizeof(gSleepCpuReport),
+                 "cpu_sleep disabled by tb710fu-sleep-cpu=0");
+        return;
+    }
     if (__atomic_exchange_n(&gSleeping, 1u, __ATOMIC_ACQ_REL) != 0u) return;
     if (!gLock) {
         __atomic_store_n(&gSleeping, 0u, __ATOMIC_RELEASE);

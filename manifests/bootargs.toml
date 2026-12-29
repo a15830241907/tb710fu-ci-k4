@@ -309,6 +309,24 @@ diagnostic = false
 description = "Enable event-driven sched_perfcontrol (CLPC-lite) fast ramp hooks."
 
 [[bootarg]]
+name = "tb710fu-sleep-cpu"
+type = "u32"
+default = "1"
+driver = "Tb710fuCpuFreq"
+layer = "L1.5"
+diagnostic = false
+description = "Allow PR87 DDR/L3 vote reduction across sleep (0 disables for wake debugging)."
+
+[[bootarg]]
+name = "tb710fu-sleep-scanout"
+type = "u32"
+default = "1"
+driver = "GopDisplaySupport"
+layer = "L1.5"
+diagnostic = false
+description = "Allow PR87 DPU INTF scanout stop across sleep (0 disables for wake debugging)."
+
+[[bootarg]]
 name = "tb710fu-touch"
 type = "u32"
 default = "0"
