@@ -99,6 +99,10 @@ struct Power {
     void removeObject(const std::string &k) { if (k == "BatteryData") { staged.clear(); hasData = false; } }
     void removeProperty(const std::string &k) { if (k == "BatteryData") data.clear(); }
     void number(const char *k, int v) { top[k] = v; }
+    bool setProperty(const char *k, uint64_t v, uint32_t bits) {
+        if (bits == 32) top[k] = static_cast<int>(v);
+        return true;
+    }
     void optionalReading(const char *k, int v) { if (v < 0) top.erase(k); else top[k] = v; }
     void setPSProperty(const OSSymbol *k, OSString *s) {
         assert(std::string(k->name) == "Serial" && s->value == "TB710FU-BAT0");
