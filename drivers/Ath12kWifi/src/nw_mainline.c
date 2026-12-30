@@ -204,6 +204,38 @@ static bool menu_scan_covered(const u32 *mhz, size_t count, u64 now) {
   }
   return true;
 }
+/* Copy only whole IE TLVs (never a truncated RSN/RSNXE/vendor tail), then append
+ * vendor-specific IEs (0xdd) from Probe Response whose OUI+type is not already
+ * present from Beacon. Pure byte walk: safe to call with boundary_lock held. */
+static void fill_bss_ies(struct nw_bss_info *out, const struct cfg80211_bss_ies *ies, const struct cfg80211_bss_ies *presp) {
+  size_t used = 0;
+  if (ies) {
+    for (size_t pos = 0; pos + 2 <= ies->len; ) {
+      size_t sz = 2u + ies->data[pos + 1];
+      if (sz > ies->len - pos) break;
+      if (used + sz <= sizeof(out->ie)) { memcpy(out->ie + used, ies->data + pos, sz); used += sz; }
+      pos += sz;
+    }
+  }
+  if (presp) {
+    for (size_t pos = 0; pos + 2 <= presp->len; ) {
+      size_t sz = 2u + presp->data[pos + 1];
+      if (sz > presp->len - pos) break;
+      if (presp->data[pos] == 221 && sz >= 6) {
+        bool present = false;
+        for (size_t q = 0; q + 2 <= used; ) {
+          size_t qs = 2u + out->ie[q + 1];
+          if (qs > used - q) break;
+          if (out->ie[q] == 221 && qs >= 6 && !memcmp(out->ie + q + 2, presp->data + pos + 2, 4)) { present = true; break; }
+          q += qs;
+        }
+        if (!present && used + sz <= sizeof(out->ie)) { memcpy(out->ie + used, presp->data + pos, sz); used += sz; }
+      }
+      pos += sz;
+    }
+  }
+  out->ie_len = (uint16_t)used;
+}
 static bool scan_snapshot(struct net_device *dev) {
   bool refreshed = false;
   struct cfg80211_registered_device *rdev = wiphy_to_rdev(dev->ieee80211_ptr->wiphy);
@@ -237,7 +269,7 @@ static bool scan_snapshot(struct net_device *dev) {
     out->signal_dbm = rdev->wiphy.signal_type == CFG80211_SIGNAL_TYPE_MBM ? entry->pub.signal / 100 : entry->pub.signal;
     out->caps = entry->pub.capability; out->beacon_int = entry->pub.beacon_interval;
     out->age_ms = jiffies_to_msecs(snapshot_tick - entry->ts);
-    out->ie_len = min_t(size_t, ies->len, sizeof(out->ie)); memcpy(out->ie, ies->data, out->ie_len);
+    fill_bss_ies(out, ies, rcu_dereference(entry->pub.proberesp_ies));
     const struct element *ssid = cfg80211_find_elem(WLAN_EID_SSID, ies->data, ies->len);
     if (ssid && ssid->datalen <= 32) { out->ssid_len = ssid->datalen; memcpy(out->ssid, ssid->data, ssid->datalen); }
     if (!keep_cached_bss(out, bss_held[bss_count], bss_snapshot_ms)) continue;
@@ -377,6 +409,7 @@ static void remember_association(const struct cfg80211_bss *bss) {
   if (!bss->channel || !is_valid_ether_addr(bss->bssid)) return;
   rcu_read_lock();
   const struct cfg80211_bss_ies *ies = rcu_dereference(bss->ies);
+  const struct cfg80211_bss_ies *presp = rcu_dereference(bss->proberesp_ies);
   const struct element *name = NULL, *elem;
   if (ies && ies->len > 0) {
     for_each_element_id(elem, WLAN_EID_SSID, ies->data, ies->len) {
@@ -399,8 +432,7 @@ static void remember_association(const struct cfg80211_bss *bss) {
     memcpy(saved->ssid, name->data, name->datalen);
     saved->caps = bss->capability;
     saved->beacon_int = bss->beacon_interval;
-    saved->ie_len = min_t(size_t, ies->len, sizeof(saved->ie));
-    memcpy(saved->ie, ies->data, saved->ie_len);
+    fill_bss_ies(saved, ies, presp);
     associated_seen_ms = (bss->ts_boottime ? bss->ts_boottime : lx_boottime_ns()) / 1000000ULL;
     associated_valid = true;
   }
@@ -499,7 +531,10 @@ static void event(unsigned operation, int result, const struct nw_control_view *
       join_waiting = false; join_attempts = 0;
       status.state = NW_STA_UP; status.result = NW_RES_OK;
       menu_scan_after = lx_boottime_ns() / 1000000ULL + MENU_SCAN_SETTLE_MS;
-      lx_shared_spin_unlock(&boundary_lock); if (nw_events.connect_done) nw_events.connect_done(NW_RES_OK); return;
+      lx_shared_spin_unlock(&boundary_lock);
+      if (dev) scan_snapshot(dev);
+      if (nw_events.connect_done) nw_events.connect_done(NW_RES_OK);
+      return;
     }
     if (!result && status.state == NW_STA_UP) {
       clear_connection(NW_STA_IDLE); epoch++;
@@ -952,6 +987,25 @@ static void transmit(void) {
     if (lx_now_ns() - started >= 2000000ULL) return;
   }
 }
+/* Station power-save policy (opt-in, off by default). Ported from Ath12kWifi PR #34. */
+static int ps_want, ps_done, ps_now = -1;
+static void power_save_run(void) {
+  struct net_device *dev = nw_cfg80211_primary();
+  if (!dev || !dev->ieee80211_ptr) return;
+  struct wiphy *wiphy = dev->ieee80211_ptr->wiphy;
+  struct cfg80211_registered_device *rdev = wiphy_to_rdev(wiphy);
+  int want = READ_ONCE(ps_want);
+  if (want == ps_done) return;
+  if (READ_ONCE(rdev->scan_req)) return;
+  wiphy_lock(wiphy);
+  if (want == READ_ONCE(ps_want) && !rdev->scan_req && rdev->ops->set_power_mgmt) {
+    const int result = rdev->ops->set_power_mgmt(wiphy, dev, want, -1);
+    if (!result) { ps_done = want; ps_now = want; }
+  }
+  wiphy_unlock(wiphy);
+}
+void nw_wifi_power_save(int on) { WRITE_ONCE(ps_want, on ? 1 : 0); }
+int nw_wifi_power_save_state(void) { return READ_ONCE(ps_now); }
 void nw_mainline_run(void) {
   bool timed_out = false, rearmed = false; unsigned attempt = 0;
   lx_shared_spin_lock(&boundary_lock);
@@ -1070,7 +1124,9 @@ void nw_mainline_run(void) {
     }
     memzero_explicit(bytes, sizeof(bytes));
   }
-  memzero_explicit(&pending, sizeof(pending)); nw_mainline_poll();
+  memzero_explicit(&pending, sizeof(pending));
+  power_save_run();
+  nw_mainline_poll();
 }
 void nw_mainline_poll(void) {
   /* ndo_start_xmit is a nonblocking softirq entry in Linux. Let data move

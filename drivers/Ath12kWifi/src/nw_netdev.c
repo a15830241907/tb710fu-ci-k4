@@ -254,7 +254,11 @@ int dev_open(struct net_device *dev, struct netlink_ext_ack *extack) {
   if (result) return result;
   dev->running = true;
   result = dev->netdev_ops && dev->netdev_ops->ndo_open ? dev->netdev_ops->ndo_open(dev) : 0;
-  if (!result) { dev->flags |= IFF_UP; notify_device(dev, NETDEV_UP); lx_netdev_tx_kick(dev); }
+  if (!result) {
+    dev->flags |= IFF_UP | IFF_ALLMULTI;
+    if (dev->netdev_ops && dev->netdev_ops->ndo_set_rx_mode) dev->netdev_ops->ndo_set_rx_mode(dev);
+    notify_device(dev, NETDEV_UP); lx_netdev_tx_kick(dev);
+  }
   else dev->running = false;
   return result;
 }

@@ -21,7 +21,11 @@ patches = [("ath12k-vht-rx-mcs.patch", ["dp_rx.c"]),
            ("ath12k-5ghz-reg-range.patch", ["reg.c"]),
            ("ath12k-scan-counters.patch", ["wmi.c"]),
            ("ath12k-region-11d.patch", ["mac.c", "wmi.c"]),
-           ("ath12k-region-replies.patch", ["wmi.c", "reg.c"])]
+           ("ath12k-region-replies.patch", ["wmi.c", "reg.c"]),
+           # WCN7850 group RX fallback: recover peer_id==0 multicast/broadcast RX from TA (Ath12kWifi PR #27)
+           ("ath12k-wifi7-group-peer.patch", ["wifi7/dp_rx.c"]),
+           # Station PS vif cfg handler (Ath12kWifi PR #34; nw_wifi_power_save defaults to off)
+           ("ath12k-sta-ps-vif-cfg.patch", ["mac.c"])]
 for name, targets in patches:
     patch = root / "tools/patches" / name
     inputs = {}
