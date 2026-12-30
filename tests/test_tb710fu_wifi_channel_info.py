@@ -261,7 +261,7 @@ static bool scan_snapshot(net_device *) {
 """,
             part(driver, "if (scan_refresh.active && time_after(", "    bss_count++;"),
             "} return refreshed; }",
-            part(driver, "static u64 wildcard_channels(", "static bool scan_snapshot("),
+            part(driver, "static u64 wildcard_channels(", "static void fill_bss_ies("),
             part(driver, "static int request_scan(", "int nw_wifi_scan("),
             event, "}",
             r"""
