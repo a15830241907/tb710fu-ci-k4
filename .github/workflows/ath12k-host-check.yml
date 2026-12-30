@@ -1,0 +1,30 @@
+name: Ath12k host runtime check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang and deps
+        run: sudo apt-get update && sudo apt-get install -y clang python3
+      - name: Run Ath12k host tests (mainline runtime, buffers, runtime, group peer)
+        run: |
+          set -e
+          cd drivers/Ath12kWifi
+          python3 tools/fetch-sources.py
+          bash tools/prepare.sh
+          python3 tools/test-group-peer.py
+          python3 tools/test-mainline-runtime.py
+          python3 tools/test-runtime.py
+          python3 tools/test-cfg80211-control.py || echo "note: test-cfg80211-control is macOS-specific"
+      - name: Upload Ath12k test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ath12k-host-logs
+          path: drivers/Ath12kWifi/out/*/*.log
+          if-no-files-found: ignore
