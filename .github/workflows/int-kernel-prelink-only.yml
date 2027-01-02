@@ -143,6 +143,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           JOBS: '4'
         run: python3 tools/ci_kernel.py native
+      - name: Dump native kernel failure log excerpts
+        if: failure()
+        run: |
+          set +e
+          echo "=== stage log files ==="
+          find .work -path '*logs/*.log' -type f 2>/dev/null | tail -n 40
+          echo "=== recent error excerpts ==="
+          for f in $(find .work -path '*logs/*.log' -type f -mmin -40 2>/dev/null | tail -n 25); do
+            if grep -q -E 'error:|Error [0-9]' "$f" 2>/dev/null; then
+              echo "--- FILE: $f ---"
+              grep -n -B4 -A3 -E 'error:|Error [0-9]' "$f" | grep -v -E 'warning:|-Werror=' | tail -n 90
+            fi
+          done
       # Only a successful build may be cached, so the identity is recorded here and
       # never from a post-job hook.  record refuses to write the state when any
       # .tb710fu-*-link-input.json stamp no longer matches the archive bytes on disk,

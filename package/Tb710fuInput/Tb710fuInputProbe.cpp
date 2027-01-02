@@ -929,9 +929,9 @@ bool ensure_hid_family(void);
 
 void install_hid_override(uint64_t *table, unsigned slot, void *function)
 {
-    void *raw = ptrauth_strip(function, ptrauth_key_function_pointer);
+    void *raw = ptrauth_strip(function, ptrauth_key_asia);
     table[slot] = (uint64_t)(uintptr_t)ptrauth_sign_unauthenticated(
-        raw, ptrauth_key_function_pointer,
+        raw, ptrauth_key_asia,
         ptrauth_blend_discriminator(&table[slot], tb710fu_hid_slot_diversity[slot]));
 }
 
@@ -949,14 +949,14 @@ bool adopt_vtable(::IOService *device, uint64_t *table, HidDeviceKind kind)
     for (index = 0u; index < TB710FU_HID_VTABLE_SLOTS; ++index) {
         const uint64_t entry = ((const uint64_t *)live)[index];
         const void *raw = ptrauth_strip((const void *)(uintptr_t)entry,
-                                        ptrauth_key_function_pointer);
+                                        ptrauth_key_asia);
 
         if (!entry || !is_kernel_pointer(raw)) {
             TB710FU_LOG("hid: slot %u does not strip to kernel text\n", index);
             return false;
         }
         table[index] = (uint64_t)(uintptr_t)ptrauth_sign_unauthenticated(
-            (void *)raw, ptrauth_key_function_pointer,
+            (void *)raw, ptrauth_key_asia,
             ptrauth_blend_discriminator((void *)&table[index],
                                         tb710fu_hid_slot_diversity[index]));
     }
@@ -1037,9 +1037,9 @@ IOReturn submit_report(::IOService *device, uint64_t *table, IOBufferMemoryDescr
     report->setLength(length);
     if (report->writeBytes(0, bytes, length) != length) return kIOReturnNoSpace;
     function = ptrauth_auth_and_resign(
-        (void *)(uintptr_t)table[slot], ptrauth_key_function_pointer,
+        (void *)(uintptr_t)table[slot], ptrauth_key_asia,
         ptrauth_blend_discriminator(&table[slot], tb710fu_hid_slot_diversity[slot]),
-        ptrauth_key_function_pointer, 0);
+        ptrauth_key_asia, 0);
     if (!function) return kIOReturnNotPermitted;
     return ((HidReportFunction)function)(device, report, 0u /* kIOHIDReportTypeInput */, 0u);
 }
@@ -1545,7 +1545,7 @@ const OSMetaClass *ensure_hid_metaclass()
         const uintptr_t c2Addr = kIohidDeviceC2VA + kernel_slide();
         typedef void (*C2Fn)(void *, const OSMetaClass *);
         C2Fn c2 = reinterpret_cast<C2Fn>(ptrauth_sign_unauthenticated(
-            (void *)c2Addr, ptrauth_key_function_pointer, 0));
+            (void *)c2Addr, ptrauth_key_asia, 0));
 
         c2(object, meta);
     }
@@ -4417,7 +4417,7 @@ void keys_start(void)
         registerRtcStatusSysctl();
         /* Publish callback via IOResources property so XNU mach does not link against this kext. */
         int (*rtcGet)(uint64_t *, uint32_t *) = &tb710fu_rtc_get_utctime;
-        rtcGet = ptrauth_strip(rtcGet, ptrauth_key_function_pointer);
+        rtcGet = ptrauth_strip(rtcGet, ptrauth_key_asia);
         const uint64_t rtcGetAddr = (uint64_t)(uintptr_t)rtcGet;
         if (IOService *res = IOService::getResourceService()) {
             res->setProperty("Tb710fuRtcGetUtctimeFn", (unsigned long long)rtcGetAddr, 64);
