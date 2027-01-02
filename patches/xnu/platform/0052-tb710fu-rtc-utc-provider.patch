@@ -33,7 +33,7 @@ available so boot-time callers keep the original behaviour.
 +
 +	if (prop != NULL) {
 +		typedef int (*tb710fu_rtc_fn_t)(uint64_t *, uint32_t *);
-+		tb710fu_rtc_fn_t fn = (tb710fu_rtc_fn_t)(uintptr_t)prop->unsignedLongLongValue();
++		tb710fu_rtc_fn_t fn = (tb710fu_rtc_fn_t)(uintptr_t)prop->unsigned64BitValue();
 +#if defined(__arm64__) || defined(__arm64e__)
 +		fn = ptrauth_sign_unauthenticated(ptrauth_strip(fn, ptrauth_key_asia), ptrauth_key_asia, 0);
 +#endif
