@@ -120,6 +120,8 @@ extern kmod_info_t g_kernel_kmod_info;
  * __Z16OSUnserializeXMLPKcPP8OSString in prelinked kernel.macho). */
 extern OSObject *OSUnserializeXML(const char *xmlString, OSString **errorString);
 
+extern "C" int tb710fu_rtc_get_utctime(uint64_t *sec, uint32_t *usec);
+
 namespace {
 
 /* ---- mapping ---- */
@@ -4413,6 +4415,13 @@ void keys_start(void)
             TB710FU_LOG("rtc: PMK8550 RTC APID not found\n");
         }
         registerRtcStatusSysctl();
+        /* Publish callback via IOResources property so XNU mach does not link against this kext. */
+        int (*rtcGet)(uint64_t *, uint32_t *) = &tb710fu_rtc_get_utctime;
+        rtcGet = ptrauth_strip(rtcGet, ptrauth_key_function_pointer);
+        const uint64_t rtcGetAddr = (uint64_t)(uintptr_t)rtcGet;
+        if (IOService *res = IOService::getResourceService()) {
+            res->setProperty("Tb710fuRtcGetUtctimeFn", (unsigned long long)rtcGetAddr, 64);
+        }
     }
 
     /* Flip-cover Hall sensor: TLMM GPIO66 (ACTIVE_LOW | PULL_UP) */

@@ -13,26 +13,38 @@ available so boot-time callers keep the original behaviour.
 
 --- a/iokit/Kernel/IOPlatformExpert.cpp
 +++ b/iokit/Kernel/IOPlatformExpert.cpp
-@@ -1403,11 +1403,22 @@ PESetGMTTimeOfDay(long secs)
+@@ -1403,10 +1403,34 @@ PESetGMTTimeOfDay(long secs)
  	PESetUTCTimeOfDay(secs, 0);
  }
  
-+extern "C" int tb710fu_rtc_get_utctime(uint64_t * secs, uint32_t * usecs) __attribute__((weak));
++#include <libkern/c++/OSNumber.h>
++#if __has_include(<ptrauth.h>)
++#include <ptrauth.h>
++#endif
 +
  void
  PEGetUTCTimeOfDay(clock_sec_t * secs, clock_usec_t * usecs)
  {
-+	uint64_t        rtc_secs = 0;
-+	uint32_t        rtc_usecs = 0;
  	clock_nsec_t    nsecs = 0;
- 
-+	if (tb710fu_rtc_get_utctime != NULL &&
-+	    tb710fu_rtc_get_utctime(&rtc_secs, &rtc_usecs) != 0) {
-+		*secs = (clock_sec_t)rtc_secs;
-+		*usecs = (clock_usec_t)rtc_usecs;
-+		return;
-+	}
 +
++	/* Read callback registered by Tb710fuInput via IOResources (no cross-binary link symbol). */
++	IOService       *res = IOService::getResourceService();
++	OSNumber        *prop = res ? OSDynamicCast(OSNumber, res->getProperty("Tb710fuRtcGetUtctimeFn")) : nullptr;
++
++	if (prop != NULL) {
++		typedef int (*tb710fu_rtc_fn_t)(uint64_t *, uint32_t *);
++		tb710fu_rtc_fn_t fn = (tb710fu_rtc_fn_t)(uintptr_t)prop->unsignedLongLongValue();
++#if defined(__arm64__) || defined(__arm64e__)
++		fn = ptrauth_sign_unauthenticated(ptrauth_strip(fn, ptrauth_key_function_pointer), ptrauth_key_function_pointer, 0);
++#endif
++		uint64_t        rtc_secs = 0;
++		uint32_t        rtc_usecs = 0;
++		if (fn != NULL && fn(&rtc_secs, &rtc_usecs) != 0) {
++			*secs = (clock_sec_t)rtc_secs;
++			*usecs = (clock_usec_t)rtc_usecs;
++			return;
++		}
++	}
+ 
  	*secs = 0;
  	if (gIOPlatform) {
- 		gIOPlatform->getUTCTimeOfDay(secs, &nsecs);

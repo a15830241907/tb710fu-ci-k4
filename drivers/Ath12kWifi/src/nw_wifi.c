@@ -20,6 +20,7 @@
 #include "reg.h"
 #include "wmi.h"
 #include "wow.h"
+#include "hif.h"
 #include "pci.h"
 #include "dp_cmn.h"
 #include <linux/mhi.h>
