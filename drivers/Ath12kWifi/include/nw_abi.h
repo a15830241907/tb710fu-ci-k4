@@ -121,6 +121,16 @@ int nw_wifi_connect(const uint8_t *ssid, size_t len, const uint8_t *bssid, const
 void nw_wifi_disconnect(void);
 int nw_wifi_disconnect_pending(void); /* Until worker teardown and publication, or a radio reset. */
 void nw_wifi_power(int enabled);                  /* queue radio on/off on the wireless worker */
+
+/* MHI M3 across platform sleep (Ath12kWifi night/integration bd1265b WoWLAN). */
+#define NW_M3_AWAKE 0
+#define NW_M3_SUSPENDED 1
+#define NW_M3_BUSY 2
+int nw_wifi_m3_request(int enter);
+#define NW_WOW_IPV4_MAX 2
+#define NW_WOW_IPV6_MAX 16
+int nw_wifi_wow_request(const uint32_t *ipv4, unsigned ipv4_count, const uint8_t (*ipv6)[16], unsigned ipv6_count);
+int nw_wifi_m3_state(void);
 int nw_wifi_tx(const uint8_t *eth, size_t len);                          /* 0 queued */
 /* A successful queue takes ownership; release runs once on the wireless worker.
  * A rejected queue leaves ownership with the caller. No payload copy here. */
